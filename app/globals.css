@@ -1,0 +1,156 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Ahorro+ · tokens («Tinta y mandarina»)
+   Blanco y negro para que mande la información; un solo acento naranja
+   para lo que pide atención: la acción del momento, lo de hoy, el avance. */
+@theme {
+  --color-fondo: #f4f4f2;
+  --color-superficie: #ffffff;
+  --color-tinta: #121212;
+  --color-apagado: #63635e; /* texto secundario (5.6:1 sobre fondo) */
+  --color-linea: #e6e5e1;
+  --color-primario: #121212; /* botones principales */
+  --color-acento: #ff5a1f; /* mandarina: rellenos y marcas, no texto */
+  --color-acento-texto: #c2410c; /* mandarina legible como texto */
+  --color-acento-suave: #ffede5;
+  --color-ingreso: #0b7a4e;
+  --color-gasto: #d13438;
+  --color-oscuro: #121212; /* paneles negros: saldo, barra lateral de login */
+  --color-oscuro-texto: #f4f4f2;
+  --color-oscuro-acento: #ff7a45;
+
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-tarjeta: 1rem;
+}
+
+.dark {
+  --color-fondo: #0f0f0e;
+  --color-superficie: #1a1a18;
+  --color-tinta: #f2f2ef;
+  --color-apagado: #a3a39c;
+  --color-linea: #2c2c29;
+  --color-primario: #f2f2ef;
+  --color-acento: #ff6a33;
+  --color-acento-texto: #ff8c5e;
+  --color-acento-suave: #3a1d10;
+  --color-ingreso: #3dd68c;
+  --color-gasto: #ff7373;
+  --color-oscuro: #242422;
+  --color-oscuro-texto: #f2f2ef;
+  --color-oscuro-acento: #ff7a45;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-fondo font-sans text-tinta antialiased;
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply text-balance;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+  h1,
+  .titular {
+    font-weight: 750;
+    letter-spacing: -0.035em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-acento);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--color-acento);
+    color: #fff;
+  }
+}
+
+@layer components {
+  .contenedor {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+  }
+  .boton {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primario px-5 text-[0.95rem] font-semibold text-fondo transition-[opacity,transform] hover:opacity-85 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .boton-secundario {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-linea bg-superficie px-5 text-[0.95rem] font-semibold transition-colors hover:border-tinta/40;
+  }
+  .tarjeta {
+    @apply rounded-tarjeta border border-linea bg-superficie;
+  }
+  .campo {
+    @apply min-h-11 w-full rounded-xl border border-linea bg-superficie px-4 text-base text-tinta transition-colors placeholder:text-apagado/70 focus:border-tinta/60;
+  }
+  .campo[aria-invalid="true"] {
+    @apply border-gasto;
+  }
+  .cifra {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+  .encabezado-pagina {
+    @apply border-b border-linea pt-12 pb-8 md:pt-16;
+  }
+  .app-contenedor {
+    @apply mx-auto w-full max-w-[80rem] px-4 sm:px-8 lg:px-10;
+  }
+  .hoja {
+    @apply rounded-tarjeta border border-linea bg-superficie;
+  }
+  .etiqueta {
+    @apply text-sm font-medium text-apagado;
+  }
+  .enlace {
+    @apply font-semibold underline decoration-acento decoration-2 underline-offset-4 hover:text-acento-texto;
+  }
+}
+
+/* Respuesta a una acción: el aviso sube y el diálogo aparece desde abajo. */
+.aviso {
+  animation: subir 0.25s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+dialog.hoja[open] {
+  animation: subir 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes subir {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* El único momento animado del sitio: las barras del poder de compra crecen una tras otra. */
+.crecer {
+  transform-origin: bottom;
+  animation: crecer 0.7s cubic-bezier(0.33, 1, 0.68, 1) 0.4s both;
+}
+@keyframes crecer {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
