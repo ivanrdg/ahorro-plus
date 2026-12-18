@@ -36,7 +36,10 @@ export default async function TipoCambio() {
             compran un poco más barato y venden un poco más caro.
           </p>
         </section>
-        <Convertidor tasas={tasas} />
+        <Convertidor
+          tasas={tasas}
+          actualizado={actualizado}
+        />
       </div>
     </div>
   );
