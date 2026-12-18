@@ -16,7 +16,7 @@ export default function Cuentas() {
   return (
     <>
       <Cabecera titulo="Cuentas" />
-      <div className="app-contenedor grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <div className="app-contenedor grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] xl:items-start">
         <Suspense fallback={<div className="hoja h-64 animate-pulse" aria-hidden />}>
           <Lista />
         </Suspense>
@@ -42,16 +42,23 @@ async function Lista() {
 
   return (
     <section aria-labelledby="mis-cuentas" className="hoja">
-      <div className="grid gap-4 border-b border-linea p-5 sm:grid-cols-2 sm:p-7">
-        <div>
-          <h2 id="mis-cuentas" className="etiqueta">
-            Disponible
-          </h2>
-          <p className="cifra mt-1 text-4xl">{soles.format(disponible)}</p>
-        </div>
-        <div>
-          <p className="etiqueta">Deuda en tarjetas</p>
-          <p className={`cifra mt-1 text-4xl ${deuda > 0 ? "text-gasto" : ""}`}>{soles.format(deuda)}</p>
+      <div className="@container border-b border-linea p-5 sm:p-7">
+        <div className="grid gap-4 @min-[28rem]:grid-cols-2">
+          <div className="min-w-0">
+            <h2 id="mis-cuentas" className="etiqueta">
+              Disponible
+            </h2>
+            <p className="cifra mt-1 break-words text-[clamp(1.5rem,5cqw,2.25rem)] leading-tight">
+              {soles.format(disponible)}
+            </p>
+          </div>
+
+          <div className="min-w-0">
+            <p className="etiqueta">Deuda en tarjetas</p>
+            <p className={`cifra mt-1 break-words text-[clamp(1.5rem,5cqw,2.25rem)] leading-tight ${deuda > 0 ? "text-gasto" : ""}`}>
+              {soles.format(deuda)}
+            </p>
+          </div>
         </div>
       </div>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4 p-5 sm:p-7">
