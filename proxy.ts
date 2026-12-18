@@ -18,5 +18,8 @@ export const config = {
   matcher: [
     "/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
     "/(api|trpc)(.*)",
+    // Proxy automático de Clerk en producción (*.vercel.app): sirve sus scripts
+    // .js desde /__clerk, que la regla de arriba excluye por la extensión.
+    "/__clerk/(.*)",
   ],
 };
