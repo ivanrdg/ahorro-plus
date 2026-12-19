@@ -65,6 +65,10 @@ export const cuentas = pgTable(
     nombre: text("nombre").notNull(),
     tipo: tipoCuenta("tipo").notNull(),
     saldoInicial: numeric("saldo_inicial", { precision: 12, scale: 2 }).default("0").notNull(),
+    limiteCredito: numeric("limite_credito", {
+      precision: 12,
+      scale: 2,
+    }),
     archivada: boolean("archivada").default(false).notNull(),
     creadoEn: timestamp("creado_en", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -117,29 +121,67 @@ export const metas = pgTable(
   "metas",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+
     usuarioId: uuid("usuario_id")
       .notNull()
-      .references(() => usuarios.id, { onDelete: "cascade" }),
+      .references(() => usuarios.id, {
+        onDelete: "cascade",
+      }),
+
     nombre: text("nombre").notNull(),
-    objetivo: numeric("objetivo", { precision: 12, scale: 2 }).notNull(),
+
+    objetivo: numeric("objetivo", {
+      precision: 12,
+      scale: 2,
+    }).notNull(),
+
     fechaLimite: date("fecha_limite"),
-    creadoEn: timestamp("creado_en", { withTimezone: true }).defaultNow().notNull(),
+
+    archivada: boolean("archivada")
+      .default(false)
+      .notNull(),
+
+    creadoEn: timestamp("creado_en", {
+      withTimezone: true,
+    }).defaultNow().notNull(),
   },
-  (t) => [index("metas_usuario_idx").on(t.usuarioId)],
+  (t) => [
+    index("metas_usuario_idx").on(t.usuarioId),
+  ],
 );
 
-/** Lo que se va separando para una meta (negativo si se retira). */
+/** Reservas y liberaciones de dinero para una meta. */
 export const aportes = pgTable(
   "aportes",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+
     metaId: uuid("meta_id")
       .notNull()
-      .references(() => metas.id, { onDelete: "cascade" }),
-    monto: numeric("monto", { precision: 12, scale: 2 }).notNull(),
+      .references(() => metas.id, {
+        onDelete: "cascade",
+      }),
+
+    cuentaId: uuid("cuenta_id")
+      .references(() => cuentas.id, {
+        onDelete: "restrict",
+      }),
+
+    monto: numeric("monto", {
+      precision: 12,
+      scale: 2,
+    }).notNull(),
+
     fecha: date("fecha").notNull(),
+
+    creadoEn: timestamp("creado_en", {
+      withTimezone: true,
+    }).defaultNow().notNull(),
   },
-  (t) => [index("aportes_meta_idx").on(t.metaId)],
+  (t) => [
+    index("aportes_meta_idx").on(t.metaId),
+    index("aportes_cuenta_idx").on(t.cuentaId),
+  ],
 );
 
 export const retos = pgTable("retos", {

@@ -26,36 +26,38 @@ export default function Credito({ tasaReferencia }: { tasaReferencia: number | n
     : null;
 
   return (
-    <div className="hoja grid overflow-hidden lg:grid-cols-[22rem_minmax(0,1fr)]">
-      <form className="grid content-start gap-4 border-b border-linea p-5 sm:p-7 lg:border-r lg:border-b-0" onSubmit={(e) => e.preventDefault()}>
-        <Numero etiqueta="¿Cuánto te prestan?" prefijo="S/" valor={monto} cambiar={setMonto} min={1} max={10_000_000} />
-        <Numero
-          etiqueta="TEA (tasa efectiva anual)"
-          sufijo="%"
-          valor={tea}
-          cambiar={setTea}
-          max={500}
-          ayuda="Está en la hoja resumen que te da el banco."
-        />
-        <Numero etiqueta="Plazo" sufijo="meses" valor={meses} cambiar={setMeses} min={1} max={360} />
-        <Numero
-          etiqueta="Seguro de desgravamen"
-          sufijo="% al mes"
-          valor={seguro}
-          cambiar={setSeguro}
-          max={5}
-          ayuda="Se cobra sobre lo que aún debes. Si no aplica, pon 0."
-        />
-        <Numero etiqueta="Comisiones fijas" prefijo="S/" sufijo="al mes" valor={comision} cambiar={setComision} max={10_000} />
-      </form>
+    <div className="hoja @container grid overflow-hidden">
+      <div className="grid min-w-0 @min-[48rem]:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
+          <form className="grid min-w-0 content-start gap-4 border-b border-linea p-5 sm:p-7 @min-[48rem]:border-r @min-[48rem]:border-b-0" onSubmit={(e) => e.preventDefault()}>
+            <Numero etiqueta="¿Cuánto te prestan?" prefijo="S/" valor={monto} cambiar={setMonto} min={1} max={10_000_000} />
+            <Numero
+              etiqueta="TEA (tasa efectiva anual)"
+              sufijo="%"
+              valor={tea}
+              cambiar={setTea}
+              max={500}
+              ayuda="Está en la hoja resumen que te da el banco."
+            />
+            <Numero etiqueta="Plazo" sufijo="meses" valor={meses} cambiar={setMeses} min={1} max={360} />
+            <Numero
+              etiqueta="Seguro de desgravamen"
+              sufijo="% al mes"
+              valor={seguro}
+              cambiar={setSeguro}
+              max={5}
+              ayuda="Se cobra sobre lo que aún debes. Si no aplica, pon 0."
+            />
+            <Numero etiqueta="Comisiones fijas" prefijo="S/" sufijo="al mes" valor={comision} cambiar={setComision} max={10_000} />
+          </form>
 
-      <div aria-live="polite" className="p-5 sm:p-7">
-        {!r ? (
-          <p className="text-apagado">Completa los datos para ver tu cuota.</p>
-        ) : (
-          <Resultado r={r} monto={datos.monto!} tea={datos.teaPct!} tasaReferencia={tasaReferencia} />
-        )}
-      </div>
+          <div aria-live="polite" className="@container min-w-0 p-5 sm:p-7">
+            {!r ? (
+              <p className="text-apagado">Completa los datos para ver tu cuota.</p>
+            ) : (
+              <Resultado r={r} monto={datos.monto!} tea={datos.teaPct!} tasaReferencia={tasaReferencia} />
+            )}
+          </div>
+        </div>
     </div>
   );
 }
@@ -78,16 +80,20 @@ function Resultado({
   ].filter((p) => p.valor > 0.005);
 
   return (
-    <div className="grid gap-7">
-      <div className="grid gap-6 sm:grid-cols-2">
+    <div className="grid min-w-0 gap-7">
+      <div className="grid gap-6 @min-[32rem]:grid-cols-2">
         <div>
           <p className="etiqueta">Pagarás cada mes</p>
-          <p className="cifra mt-1 text-5xl">{soles.format(r.pagoPromedio)}</p>
+          <p className="cifra mt-1 text-[clamp(1.5rem,5.5cqw,3rem)] leading-tight [overflow-wrap:anywhere]">
+            {soles.format(r.pagoPromedio)}
+          </p>
           {r.totalCostos > 0 && <p className="mt-1 text-sm text-apagado">En promedio: la cuota baja un poco a medida que el seguro se reduce.</p>}
         </div>
         <div>
           <p className="etiqueta">TCEA, el costo real</p>
-          <p className={`cifra mt-1 text-5xl ${r.tcea > tea + 0.05 ? "text-gasto" : ""}`}>{porcentaje(r.tcea)}</p>
+          <p className={`cifra mt-1 text-[clamp(1.5rem,5.5cqw,3rem)] leading-tight [overflow-wrap:anywhere] ${r.tcea > tea + 0.05 ? "text-gasto" : ""}`}>
+            {porcentaje(r.tcea)}
+          </p>
           <p className="mt-1 text-sm text-apagado">
             {r.tcea > tea + 0.05 ? `${porcentaje(r.tcea - tea)} más que la TEA por seguros y comisiones.` : "Igual a la TEA: no hay costos extra."}
           </p>
@@ -121,7 +127,7 @@ function Resultado({
         </p>
       )}
 
-      <details>
+      <details className="min-w-0">
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Ver cronograma de pagos</summary>
         <div className="mt-2 max-h-80 overflow-auto rounded-lg border border-linea">
           <table className="w-full text-right text-sm tabular-nums">

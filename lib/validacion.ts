@@ -3,6 +3,8 @@ import { esCategoriaValida, TIPOS_CUENTA } from "@/lib/categorias";
 export type Errores = Record<string, string>;
 export type Resultado = { ok: boolean; mensaje: string; errores?: Errores; marca?: number };
 
+import { hoyLima } from "@/lib/fechas";
+
 export const INICIAL: Resultado = { ok: false, mensaje: "" };
 
 const texto = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -20,7 +22,19 @@ export function validarMovimiento(fd: FormData) {
   const tipo = texto(fd, "tipo");
   if (tipo !== "gasto" && tipo !== "ingreso" && tipo !== "transferencia") errores.tipo = "Elige un tipo.";
   const monto = leerMonto(texto(fd, "monto"), errores);
-  const moneda = texto(fd, "moneda") === "USD" ? "USD" : "PEN";
+
+  if (!errores.monto && monto <= 0) {
+    errores.monto = "El monto mínimo es 0.01.";
+  }
+
+  const monedaIngresada = texto(fd, "moneda");
+
+  if (monedaIngresada !== "USD" && monedaIngresada !== "PEN") {
+    errores.moneda = "Elige una moneda válida.";
+  }
+
+  const moneda = monedaIngresada === "USD" ? "USD" : "PEN";
+
   const cuentaId = texto(fd, "cuentaId");
   if (!cuentaId) errores.cuentaId = "Elige una cuenta.";
   const cuentaDestinoId = texto(fd, "cuentaDestinoId");
@@ -35,7 +49,17 @@ export function validarMovimiento(fd: FormData) {
   let descripcion = texto(fd, "descripcion");
   if (descripcion.length > 60) errores.descripcion = "Usa 60 caracteres como máximo.";
   const fecha = texto(fd, "fecha");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha))) errores.fecha = "Elige una fecha válida.";
+  const fechaParseada = new Date(`${fecha}T00:00:00Z`);
+
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(fecha) ||
+    Number.isNaN(fechaParseada.getTime()) ||
+    fechaParseada.toISOString().slice(0, 10) !== fecha
+  ) {
+    errores.fecha = "Elige una fecha válida.";
+  } else if (fecha > hoyLima()) {
+    errores.fecha = "La fecha no puede ser posterior a hoy.";
+  }
   if (!descripcion) descripcion = "";
   return {
     errores,
@@ -52,20 +76,80 @@ export function validarMovimiento(fd: FormData) {
   };
 }
 
+
 export function validarCuenta(fd: FormData) {
   const errores: Errores = {};
+
   const nombre = texto(fd, "nombre");
-  if (!nombre) errores.nombre = "Ponle un nombre, por ejemplo «BCP sueldo».";
-  else if (nombre.length > 40) errores.nombre = "Usa 40 caracteres como máximo.";
+
+  if (!nombre) {
+    errores.nombre = "Ingresa un nombre para la cuenta.";
+  } else if (nombre.length > 40) {
+    errores.nombre = "Usa 40 caracteres como máximo.";
+  }
+
   const tipo = texto(fd, "tipo");
-  if (!(tipo in TIPOS_CUENTA)) errores.tipo = "Elige un tipo de cuenta.";
-  const crudo = texto(fd, "saldoInicial") || "0";
-  const n = Number(crudo.replace(",", "."));
-  if (!Number.isFinite(n) || Math.abs(n) > 10_000_000) errores.saldoInicial = "Ingresa un saldo válido.";
-  // En una tarjeta, lo que ya se debe se escribe en positivo y se guarda en negativo.
-  const saldoInicial = Math.round((tipo === "tarjeta" ? -Math.abs(n) : n) * 100) / 100;
-  return { errores, datos: { nombre, tipo: tipo as keyof typeof TIPOS_CUENTA, saldoInicial } };
+  if (tipo === "tarjeta") {
+    errores.tipo = "Las tarjetas de crédito estarán disponibles próximamente.";
+  }
+
+  if (
+    !Object.prototype.hasOwnProperty.call(
+      TIPOS_CUENTA,
+      tipo
+    )
+  ) {
+    errores.tipo = "Elige un tipo de cuenta.";
+  }
+
+  const saldo = leerMonto(
+    texto(fd, "saldoInicial") || "0",
+    errores,
+    "saldoInicial",
+    true
+  );
+
+  let limiteCredito: number | null = null;
+
+  if (tipo === "tarjeta") {
+    limiteCredito = leerMonto(
+      texto(fd, "limiteCredito"),
+      errores,
+      "limiteCredito"
+    );
+
+    if (
+      !errores.limiteCredito &&
+      limiteCredito <= 0
+    ) {
+      errores.limiteCredito =
+        "La línea de crédito debe ser mayor que cero.";
+    }
+
+    if (
+      !errores.saldoInicial &&
+      !errores.limiteCredito &&
+      saldo > limiteCredito
+    ) {
+      errores.saldoInicial =
+        "La deuda inicial no puede superar la línea de crédito.";
+    }
+  }
+
+  const saldoInicial =
+    tipo === "tarjeta" ? -saldo : saldo;
+
+  return {
+    errores,
+    datos: {
+      nombre,
+      tipo: tipo as keyof typeof TIPOS_CUENTA,
+      saldoInicial,
+      limiteCredito,
+    },
+  };
 }
+
 
 export function validarMeta(fd: FormData) {
   const errores: Errores = {};

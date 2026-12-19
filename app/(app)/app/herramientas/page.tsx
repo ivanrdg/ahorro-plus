@@ -46,14 +46,14 @@ async function Contenido({ searchParams }: Pick<PageProps<"/app/herramientas">, 
 
   return (
     <>
-      <nav aria-label="Calculadoras" className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <ul className="flex min-w-max gap-1 border-b border-linea">
+      <nav aria-label="Calculadoras" className="@container mb-6">
+        <ul className="grid grid-cols-2 gap-2 @min-[44rem]:grid-cols-4 @min-[44rem]:gap-1">
           {PESTANAS.map((p) => (
-            <li key={p.id}>
+            <li key={p.id} className="min-w-0">
               <Link
                 href={p.id === "credito" ? "/app/herramientas" : `/app/herramientas?c=${p.id}`}
                 aria-current={activa === p.id ? "page" : undefined}
-                className="-mb-px flex min-h-12 items-center border-b-[3px] border-transparent px-4 font-semibold text-apagado hover:text-tinta aria-[current=page]:border-acento aria-[current=page]:text-tinta"
+                className="flex h-full min-h-12 items-center justify-center rounded-xl border border-linea px-3 py-3 text-center text-sm font-semibold leading-tight text-apagado transition-colors hover:text-tinta aria-[current=page]:border-acento aria-[current=page]:bg-acento-suave aria-[current=page]:text-acento-texto @min-[44rem]:rounded-none @min-[44rem]:border-0 @min-[44rem]:border-b-[3px] @min-[44rem]:border-linea @min-[44rem]:aria-[current=page]:border-acento @min-[44rem]:aria-[current=page]:bg-transparent @min-[44rem]:aria-[current=page]:text-tinta"
               >
                 {p.texto}
               </Link>
@@ -68,12 +68,26 @@ async function Contenido({ searchParams }: Pick<PageProps<"/app/herramientas">, 
 
 async function Calculadora({ activa }: { activa: Pestana }) {
   if (activa === "cambio") {
-    const tasas = await obtenerTipoDeCambio("USD").then(
-      (r) => r.tasas,
+    const datos = await obtenerTipoDeCambio("USD").then(
+      (r) => r,
       () => null,
     );
-    if (!tasas) return <p className="hoja p-6 text-gasto">ExchangeRate-API no respondió. Intenta de nuevo en unos minutos.</p>;
-    return <Convertidor tasas={tasas} />;
+
+    if (!datos) {
+      return (
+        <p className="hoja p-6 text-gasto">
+          ExchangeRate-API no respondió.
+          Intenta de nuevo en unos minutos.
+        </p>
+      );
+    }
+
+    return (
+      <Convertidor
+        tasas={datos.tasas}
+        actualizado={datos.actualizado}
+      />
+    );
   }
   const datos = await bcrp();
   if (activa === "ahorro") return <Ahorro inflacion={datos?.inflacion12m?.valor ?? null} />;
