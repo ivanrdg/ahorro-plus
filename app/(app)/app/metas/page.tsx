@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Flag, Trash2 } from "lucide-react";
+import { Flag, Archive } from "lucide-react";
 import BotonAccion from "@/components/app/BotonAccion";
 import Cabecera from "@/components/app/Cabecera";
 import { CargandoMetas } from "@/components/app/Esqueletos";
-import { FormAporte, FormMeta } from "@/components/app/FormMeta";
+import { FormAporte, FormMeta, FormConciliarMeta } from "@/components/app/FormMeta";
 import { diaCortoDe, hoyLima, mesDe, moverMes } from "@/lib/fechas";
 import { totalesMes } from "@/lib/finanzas";
 import { soles } from "@/lib/formato";
 import { eliminarMeta } from "@/lib/servidor/acciones";
-import { listaMetas, type Meta, movimientosDelMes } from "@/lib/servidor/consultas";
+import {
+  cuentasConSaldo,
+  listaMetas,
+  type Meta,
+  movimientosDelMes,
+} from "@/lib/servidor/consultas";
 import { usuarioActual } from "@/lib/servidor/usuario";
 
 export const metadata: Metadata = { title: "Metas" };
@@ -30,7 +35,7 @@ function mesesHasta(fecha: string, hoy: string) {
 
 /** Cuánto separar al mes para llegar a tiempo, o un ritmo de referencia si no hay fecha. */
 function plan(m: Meta, hoy: string) {
-  const falta = m.objetivo - m.ahorrado;
+  const falta = m.objetivo - m.reservado;
   if (falta <= 0) return "¡Meta cumplida! Puedes subir el objetivo o crear otra.";
   if (m.fechaLimite) {
     const meses = mesesHasta(m.fechaLimite, hoy);
@@ -42,16 +47,17 @@ function plan(m: Meta, hoy: string) {
 async function Contenido() {
   const usuario = await usuarioActual();
   const hoy = hoyLima();
-  const [metas, movsAntes] = await Promise.all([
+  const [metas, movsAntes, cuentas] = await Promise.all([
     listaMetas(usuario.id),
     movimientosDelMes(usuario.id, moverMes(mesDe(hoy), -1)),
+    cuentasConSaldo(usuario.id),
   ]);
   const gastoMesPasado = totalesMes(movsAntes).gastos;
   const sugerencia =
     gastoMesPasado > 0
       ? `Para un fondo de emergencia, la SBS sugiere de 3 a 6 meses de gastos: con lo del mes pasado serían ${soles.format(gastoMesPasado * 3)}.`
       : "Un fondo de emergencia suele ser de 3 a 6 meses de tus gastos.";
-  const total = metas.reduce((s, m) => s + m.ahorrado, 0);
+  const total = metas.reduce((s, m) => s + m.reservado, 0);
 
   return (
     <>
@@ -68,7 +74,13 @@ async function Contenido() {
             </section>
           )}
           {metas.map((m) => {
-            const pct = Math.min(100, Math.round((m.ahorrado / m.objetivo) * 100));
+            const pct = Math.max(
+              0,
+              Math.min(
+                100,
+                Math.round((m.reservado / m.objetivo) * 100)
+              )
+            );
             return (
               <section key={m.id} aria-labelledby={`meta-${m.id}`} className="hoja">
                 <div className="grid gap-5 p-5 sm:p-7">
@@ -81,18 +93,20 @@ async function Contenido() {
                     </div>
                     <BotonAccion
                       accion={eliminarMeta.bind(null, m.id)}
-                      titulo={`¿Eliminar «${m.nombre}»?`}
-                      descripcion="Se borran la meta y su historial de aportes. No se puede deshacer."
-                      confirmar="Eliminar"
-                      etiqueta={`Eliminar meta ${m.nombre}`}
-                      className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-apagado hover:bg-gasto/10 hover:text-gasto"
+                      titulo={`¿Archivar «${m.nombre}»?`}
+                      descripcion="Se conservará su historial. Debes liberar todas las reservas y conciliar los aportes anteriores antes de archivar."
+                      confirmar="Archivar"
+                      etiqueta={`Archivar meta ${m.nombre}`}
+                      className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-apagado hover:bg-fondo hover:text-acento-texto"
                     >
-                      <Trash2 aria-hidden className="size-5" />
+                      <Archive aria-hidden className="size-5" />
                     </BotonAccion>
                   </div>
                   <div>
                     <p className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="cifra text-4xl">{soles.format(m.ahorrado)}</span>
+                      <span className="cifra break-words text-3xl sm:text-4xl">
+                        {soles.format(m.reservado)}
+                      </span>
                       <span className="text-apagado tabular-nums">
                         de {soles.format(m.objetivo)} ({pct} %)
                       </span>
@@ -108,8 +122,47 @@ async function Contenido() {
                       <div className="h-full rounded-full bg-acento" style={{ width: `${pct}%` }} />
                     </div>
                     <p className="mt-3 text-apagado">{plan(m, hoy)}</p>
+                    {m.aportes.some((a) => a.cuentaId === null) && (
+                      <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
+                        <p className="text-sm font-semibold">
+                          Pendiente de conciliación
+                        </p>
+
+                        <p className="mt-1 font-semibold tabular-nums">
+                          {soles.format(m.pendienteConciliacion)}
+                        </p>
+
+                        <p className="mt-2 text-xs leading-relaxed text-apagado">
+                          Este importe corresponde a operaciones anteriores
+                          sin una cuenta de origen identificada.
+                          Todavía no forma parte del dinero reservado.
+                        </p>
+
+                        {m.pendienteConciliacion > 0 &&
+                        m.aportes
+                          .filter((a) => a.cuentaId === null)
+                          .every((a) => a.monto > 0) ? (
+                          <FormConciliarMeta
+                            metaId={m.id}
+                            monto={m.pendienteConciliacion}
+                            cuentas={cuentas}
+                          />
+                        ) : (
+                          <p className="mt-3 text-sm font-medium text-gasto">
+                            Existen operaciones históricas que requieren
+                            una conciliación individual.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                   </div>
-                  <FormAporte metaId={m.id} nombre={m.nombre} />
+                  <FormAporte
+                    metaId={m.id}
+                    nombre={m.nombre}
+                    cuentas={cuentas}
+                    reservas={m.reservasPorCuenta}
+                  />
                 </div>
                 {m.aportes.length > 0 && (
                   <details className="border-t border-linea px-5 py-3 sm:px-7">
@@ -117,11 +170,36 @@ async function Contenido() {
                       Historial ({m.aportes.length})
                     </summary>
                     <ul className="pb-2 text-sm">
-                      {m.aportes.slice(0, 12).map((a) => (
-                        <li key={a.id} className="flex justify-between border-t border-dashed border-linea py-2 tabular-nums">
-                          <span className="text-apagado">{diaCortoDe(a.fecha)}</span>
-                          <span className={a.monto < 0 ? "text-gasto" : "text-ingreso"}>
-                            {a.monto < 0 ? "−" : "+"} {soles.format(Math.abs(a.monto))}
+                      {m.aportes.map((a) => (
+                        <li
+                          key={a.id}
+                          className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-linea py-3 tabular-nums"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-medium">
+                              {a.monto < 0 ? "Retiro" : "Aporte"}
+                            </p>
+
+                            <p className="break-words text-xs text-apagado">
+                              {a.cuentaNombre ?? (
+                                a.cuentaId
+                                  ? "Cuenta no disponible"
+                                  : "Pendiente de conciliación"
+                              )}
+                            </p>
+
+                            <p className="text-xs text-apagado">
+                              {diaCortoDe(a.fecha)} de {a.fecha.slice(0, 4)}
+                            </p>
+                          </div>
+
+                          <span
+                            className={
+                              a.monto < 0 ? "text-gasto" : "text-ingreso"
+                            }
+                          >
+                            {a.monto < 0 ? "−" : "+"}{" "}
+                            {soles.format(Math.abs(a.monto))}
                           </span>
                         </li>
                       ))}

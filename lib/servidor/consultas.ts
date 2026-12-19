@@ -1,12 +1,21 @@
 import "server-only";
-import { and, asc, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, lte, or } from "drizzle-orm";
 import { aportes, cuentas, metas, movimientos, presupuestos, progreso } from "@/db/schema";
 import type { TipoCuenta } from "@/lib/categorias";
 import { rangoMes } from "@/lib/fechas";
 import type { Mov, Presupuesto } from "@/lib/finanzas";
 import { db } from "./usuario";
+import { obtenerSaldos } from "./saldos";
 
-export type Cuenta = { id: string; nombre: string; tipo: TipoCuenta; saldoInicial: number; saldo: number };
+export type Cuenta = {
+  id: string;
+  nombre: string;
+  tipo: TipoCuenta;
+  saldoInicial: number;
+  saldo: number;
+  reservado: number;
+  disponible: number;
+};
 
 const columnasMov = {
   id: movimientos.id,
@@ -39,35 +48,10 @@ function aMov(f: FilaMov): Mov {
 }
 
 /** Cuentas activas con su saldo: inicial + ingresos − gastos ± transferencias. */
-export async function cuentasConSaldo(usuarioId: string): Promise<Cuenta[]> {
-  const filas = await db()
-    .select({
-      id: cuentas.id,
-      nombre: cuentas.nombre,
-      tipo: cuentas.tipo,
-      saldoInicial: cuentas.saldoInicial,
-      movido: sql<string>`coalesce((
-        select sum(case
-          when m.tipo = 'ingreso' and m.cuenta_id = ${cuentas.id} then m.monto
-          when m.tipo = 'gasto' and m.cuenta_id = ${cuentas.id} then -m.monto
-          when m.tipo = 'transferencia' and m.cuenta_id = ${cuentas.id} then -m.monto
-          when m.tipo = 'transferencia' and m.cuenta_destino_id = ${cuentas.id} then m.monto
-          else 0 end)
-        from ${movimientos} m
-        where m.cuenta_id = ${cuentas.id} or m.cuenta_destino_id = ${cuentas.id}
-      ), 0)`,
-    })
-    .from(cuentas)
-    .where(and(eq(cuentas.usuarioId, usuarioId), eq(cuentas.archivada, false)))
-    .orderBy(asc(cuentas.creadoEn));
-
-  return filas.map((f) => ({
-    id: f.id,
-    nombre: f.nombre,
-    tipo: f.tipo,
-    saldoInicial: Number(f.saldoInicial),
-    saldo: Math.round((Number(f.saldoInicial) + Number(f.movido)) * 100) / 100,
-  }));
+export async function cuentasConSaldo(
+  usuarioId: string
+): Promise<Cuenta[]> {
+  return obtenerSaldos(usuarioId);
 }
 
 export async function movimientosDelMes(usuarioId: string, mes: string): Promise<Mov[]> {
@@ -122,43 +106,132 @@ export async function listaPresupuestos(usuarioId: string): Promise<Presupuesto[
   return filas.map((f) => ({ categoria: f.categoria, limite: Number(f.limite) }));
 }
 
+
 export type Meta = {
   id: string;
   nombre: string;
   objetivo: number;
   fechaLimite: string | null;
+  archivada: boolean;
   ahorrado: number;
-  aportes: { id: string; monto: number; fecha: string }[];
+  reservado: number;
+  pendienteConciliacion: number;
+  reservasPorCuenta: {
+    cuentaId: string;
+    monto: number;
+  }[];
+  aportes: {
+    id: string;
+    monto: number;
+    fecha: string;
+    cuentaId: string | null;
+    cuentaNombre: string | null;
+  }[];
 };
 
-export async function listaMetas(usuarioId: string): Promise<Meta[]> {
+export async function listaMetas(
+  usuarioId: string,
+  incluirArchivadas = false
+): Promise<Meta[]> {
   const base = db();
+
   const filas = await base
-    .select({ id: metas.id, nombre: metas.nombre, objetivo: metas.objetivo, fechaLimite: metas.fechaLimite })
+    .select({
+      id: metas.id,
+      nombre: metas.nombre,
+      objetivo: metas.objetivo,
+      fechaLimite: metas.fechaLimite,
+      archivada: metas.archivada,
+    })
     .from(metas)
-    .where(eq(metas.usuarioId, usuarioId))
+    .where(
+      incluirArchivadas
+        ? eq(metas.usuarioId, usuarioId)
+        : and(
+            eq(metas.usuarioId, usuarioId),
+            eq(metas.archivada, false)
+          )
+    )
     .orderBy(asc(metas.creadoEn));
+
   if (filas.length === 0) return [];
 
   const todos = await base
-    .select({ id: aportes.id, metaId: aportes.metaId, monto: aportes.monto, fecha: aportes.fecha })
+    .select({
+      id: aportes.id,
+      metaId: aportes.metaId,
+      monto: aportes.monto,
+      fecha: aportes.fecha,
+      cuentaId: aportes.cuentaId,
+      cuentaNombre: cuentas.nombre,
+    })
     .from(aportes)
     .innerJoin(metas, eq(metas.id, aportes.metaId))
+    .leftJoin(
+      cuentas,
+      and(
+        eq(cuentas.id, aportes.cuentaId),
+        eq(cuentas.usuarioId, usuarioId)
+      )
+    )
     .where(eq(metas.usuarioId, usuarioId))
-    .orderBy(desc(aportes.fecha));
+    .orderBy(
+      desc(aportes.fecha),
+      desc(aportes.creadoEn)
+    );
 
   return filas.map((m) => {
-    const propios = todos.filter((a) => a.metaId === m.id).map((a) => ({ id: a.id, monto: Number(a.monto), fecha: a.fecha }));
+    const propios = todos
+      .filter((a) => a.metaId === m.id)
+      .map((a) => ({
+        id: a.id,
+        monto: Number(a.monto),
+        fecha: a.fecha,
+        cuentaId: a.cuentaId,
+        cuentaNombre: a.cuentaNombre,
+      }));
+
+    const reservas = new Map<string, number>();
+    let reservadoCentimos = 0;
+    let pendienteCentimos = 0;
+
+    for (const aporte of propios) {
+      const centimos = Math.round(aporte.monto * 100);
+
+      if (aporte.cuentaId === null) {
+        pendienteCentimos += centimos;
+      } else {
+        reservadoCentimos += centimos;
+
+        reservas.set(
+          aporte.cuentaId,
+          (reservas.get(aporte.cuentaId) ?? 0) + centimos
+        );
+      }
+    }
+
     return {
       id: m.id,
       nombre: m.nombre,
       objetivo: Number(m.objetivo),
       fechaLimite: m.fechaLimite,
-      ahorrado: Math.round(propios.reduce((s, a) => s + a.monto, 0) * 100) / 100,
+      archivada: m.archivada,
+      ahorrado:
+        (reservadoCentimos + pendienteCentimos) / 100,
+      reservado: reservadoCentimos / 100,
+      pendienteConciliacion: pendienteCentimos / 100,
+      reservasPorCuenta: Array.from(
+        reservas,
+        ([cuentaId, centimos]) => ({
+          cuentaId,
+          monto: centimos / 100,
+        })
+      ),
       aportes: propios,
     };
   });
 }
+
 
 export async function leccionesCompletadas(usuarioId: string): Promise<string[]> {
   const filas = await db()

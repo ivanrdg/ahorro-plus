@@ -238,7 +238,20 @@ function Formulario({ tipoInicial }: { tipoInicial: TipoRegistro }) {
         )}
       </div>
 
-      {tipo === "transferencia" && <input type="hidden" name="fecha" value={hoyLima()} />}
+      {tipo === "transferencia" && (
+        <Campo etiqueta="Fecha" error={errores.fecha}>
+          {(p) => (
+            <input
+              {...p}
+              type="date"
+              name="fecha"
+              defaultValue={hoyLima()}
+              max={hoyLima()}
+              className="campo"
+            />
+          )}
+        </Campo>
+      )}
 
       <Campo etiqueta="Descripción (opcional)" error={errores.descripcion}>
         {(p) => (
